@@ -20,6 +20,6 @@ fi
 "$PROJECT_ROOT/.envs/bench_inference/bin/python" -u -m sv2_bench.benchmark \
   --source-repo "$PROJECT_ROOT/third_party/Sana" --vbench-repo "$PROJECT_ROOT/third_party/VBench" \
   --vbench-python "$PROJECT_ROOT/scripts/sv2_vbench_python.sh" \
-  --output-dir "${SV2_BENCH_OUT:-$PROJECT_ROOT/output/vbench_sv2_5b_matched_5x}" \
+  --output-dir "${SV2_BENCH_OUT:-$PROJECT_ROOT/output/vbench_sv2_5b_matched_5x_v2}" \
   --workers "${SV2_BENCH_WORKERS:-8}" --samples-per-prompt "${SV2_BENCH_SAMPLES:-5}" \
   --max-prompts "${SV2_BENCH_MAX_PROMPTS:-0}" --frames 81 --seed 2026 "${ARGS[@]}"

@@ -265,12 +265,12 @@ def parse_args(argv=None):
     )
     parser.add_argument("--source-repo", type=Path, default=ROOT / "third_party/Sana")
     parser.add_argument(
-        "--output-dir", type=Path, default=ROOT / "output/vbench_sv2_5b_matched_5x"
+        "--output-dir", type=Path, default=ROOT / "output/vbench_sv2_5b_matched_5x_v2"
     )
     parser.add_argument("--vbench-repo", type=Path, default=ROOT / "third_party/VBench")
     parser.add_argument("--vbench-info", type=Path)
     parser.add_argument(
-        "--vbench-python", default=str(ROOT / "scripts/vbench_python.sh")
+        "--vbench-python", default=str(ROOT / "scripts/sv2_vbench_python.sh")
     )
     parser.add_argument("--hub-cache", type=str)
     parser.add_argument("--offline", action="store_true")

@@ -254,7 +254,7 @@ evaluation verifies the validation's exact source, assets, runtime and sampler.
 Model-load errors, incomplete clips and changed outputs invalidate scores.
 Generation and individual metric scoring can resume from verified outputs.
 
-Results are saved under `output/vbench_sv2_5b_matched_5x/`:
+Results are saved under `output/vbench_sv2_5b_matched_5x_v2/`:
 
 - `result.md` and `result.json`: aggregate and all 16 dimension scores.
 - `performance.json`: generation/decode timings and peak GPU allocation.
@@ -272,3 +272,9 @@ The native CPU tests cover the actual 5B architecture on meta tensors, native
 50-step solver calls, and strict loading/forward parity on a tiny random SV2.
 They do not claim real pretrained generation; the submitted GPU validation
 checks that before the full benchmark is allowed to start.
+
+The v2 asset manifest hashes only the pinned model, VAE and Gemma inference
+files. Shared-cache additions such as `README.md` and `.gitattributes` no
+longer invalidate validation; weight/config/tokenizer changes still do.
+The failed v1 output and its original contracts remain untouched. Resubmit
+the pair for a fresh small validation before the full benchmark.

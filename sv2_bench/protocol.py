@@ -33,6 +33,19 @@ GEMMA = (
     "Efficient-Large-Model/gemma-2-2b-it",
     "569d9809d0c8b6722d4d31b5a77a2ec7a400650a",
 )
+VAE_FILES = ("vae/config.json", "vae/diffusion_pytorch_model.safetensors")
+GEMMA_FILES = (
+    "config.json",
+    "generation_config.json",
+    "model-00001-of-00002.safetensors",
+    "model-00002-of-00002.safetensors",
+    "model.safetensors.index.json",
+    "special_tokens_map.json",
+    "tokenizer.json",
+    "tokenizer.model",
+    "tokenizer_config.json",
+)
+GEMMA_OPTIONAL_FILES = ("added_tokens.json", "chat_template.jinja")
 RESOLUTIONS = {"832x480": (832, 480), "512x288": (512, 288)}
 PARAMETERS = 4_466_980_960
 SAMPLER = dict(
@@ -95,7 +108,7 @@ def assets(cache_dir=None, offline=False):
     from huggingface_hub import hf_hub_download, snapshot_download
 
     model = hf_hub_download(
-        *MODEL[:1],
+        MODEL[0],
         filename=MODEL[2],
         revision=MODEL[1],
         cache_dir=cache_dir,
@@ -105,7 +118,7 @@ def assets(cache_dir=None, offline=False):
         snapshot_download(
             VAE[0],
             revision=VAE[1],
-            allow_patterns=["vae/*"],
+            allow_patterns=list(VAE_FILES),
             cache_dir=cache_dir,
             local_files_only=offline,
         )
@@ -114,19 +127,32 @@ def assets(cache_dir=None, offline=False):
         snapshot_download(
             GEMMA[0],
             revision=GEMMA[1],
-            allow_patterns=["*.json", "*.model", "*.safetensors"],
+            allow_patterns=[*GEMMA_FILES, *GEMMA_OPTIONAL_FILES],
             cache_dir=cache_dir,
             local_files_only=offline,
         )
     )
     return dict(
+        manifest_format="sv2_native_inference_assets_v2",
         model=file_record(model),
         vae_dir=str(vae),
         gemma_dir=str(gemma),
-        vae_files=[
-            file_record(p) for p in sorted((vae / "vae").rglob("*")) if p.is_file()
+        vae_files=[file_record(vae / name) for name in sorted(VAE_FILES)],
+        # Other jobs can populate metadata in the same pinned HF snapshot.
+        # Only inference inputs, including optional tokenizer files, belong here.
+        gemma_files=[
+            file_record(gemma / name)
+            for name in sorted(
+                [
+                    *GEMMA_FILES,
+                    *(
+                        name
+                        for name in GEMMA_OPTIONAL_FILES
+                        if (gemma / name).is_file()
+                    ),
+                ]
+            )
         ],
-        gemma_files=[file_record(p) for p in sorted(gemma.iterdir()) if p.is_file()],
         hub_revisions=dict(model=list(MODEL[:2]), vae=list(VAE), gemma=list(GEMMA)),
     )
 
