@@ -132,9 +132,13 @@ databases prevent multiple nodes from writing one SQLite database; WAL is not
 used. The output lock prevents two jobs from processing the same release.
 
 The models are reused from project caches. Dedicated `.envs/data_*` virtual
-environments inherit read-only existing environments and install changes only
-in their own prefixes. The batch job performs dependency installation and GPU
-checks on compute nodes, never the Berzelius login node.
+environments explicitly register the selected base's package directories,
+including when the base is itself a virtualenv. Packages installed in the
+new prefix take precedence; original environments stay read-only. Every setup
+rechecks all three roles and verifies that PyTorch comes from the intended
+base, even if a readiness marker already exists. The batch job performs
+dependency installation and GPU checks on compute nodes, never the Berzelius
+login node.
 
 Qwen sees only the selected crop/window, with explicit 16-FPS timestamps and
 13 ordered frames for videos. It emits short/long captions plus usability,
