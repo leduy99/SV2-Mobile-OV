@@ -1,0 +1,1 @@
+{"sample_id":"video:held_out","task":"t2v","prompt":"A horse walks.","target":{"source":"vchitect","kind":"video","shard":"shards/two.tar","offset":512,"size":128,"sha256":"0000000000000000000000000000000000000000000000000000000000000006","width":1280,"height":720,"fps":24,"frame_count":121}}

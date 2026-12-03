@@ -1,0 +1,19 @@
+{
+  "format": "sv2_metadata_candidates_v1",
+  "frames": 81,
+  "fps": 16,
+  "minimum_source_side": 480,
+  "requested_width": 832,
+  "requested_height": 480,
+  "temporal_policy": "contiguous_5_second_window_using_decoded_PTS; never_uniform_whole_clip",
+  "spatial_policy": "aspect_preserving_resize_then_fixed_crop; recaption_exact_same_view",
+  "caption_policy": "visual_only_recaption_of_selected_window; source_prompt_is_audit_only",
+  "vae": "LTX-2.3",
+  "latent_channels": 128,
+  "vae_stride": [8, 32, 32],
+  "latent_frames": 11,
+  "text_encoder": "gemma-2-2b-it",
+  "caption_channels": 2304,
+  "model_max_length": 300,
+  "training_ready": false
+}

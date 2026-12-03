@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-03",
+  "host": "berzelius1",
+  "method": "read_only_shell_jq; no Python, media decode or GPU jobs",
+  "input_root": "/proj/cvl/users/x_fahkh2/Neo_Mobile-OV/download_data/data/univideo_stage1_expanded650",
+  "recorded_train_images": 984636,
+  "recorded_train_videos": 529902,
+  "recorded_validation_images": 20129,
+  "recorded_validation_videos": 1719,
+  "measured_train_video_metadata": {
+    "total": 529902,
+    "fps_at_least_16": 529643,
+    "fps16_span_at_least_5_seconds": 181674,
+    "fps16_span5_min_side480": 181397,
+    "fps16_span_at_least_3_seconds": 483999,
+    "fps16_span3_min_side480": 483304,
+    "empty_or_missing_prompts": 0
+  },
+  "selected_video_profile": {"frames": 81, "fps": 16, "span_seconds": 5},
+  "existing_preprocessed_release": {
+    "root": "/proj/cvl/users/x_fahkh2/Neo_Mobile-OV/download_data/data/mobileov_exp2_preview/18507073",
+    "preview_only": true,
+    "samples_per_manifest": 16,
+    "frames": 49,
+    "fps": 24,
+    "vae_encoded": false,
+    "usable_directly_for_SV2": false
+  },
+  "training_ready": false,
+  "pending": [
+    "decode and verify timestamps, frame uniqueness and single-shot windows",
+    "aspect-preserving crop; verify upscaling and retained composition",
+    "quality and motion distributions, filtering and visual audit",
+    "recaption the exact selected view; original caption is audit-only",
+    "LTX-2.3 latents and native Gemma condition cache",
+    "teacher 5B native smoke and student pruning/recovery validation"
+  ]
+}
