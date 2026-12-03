@@ -213,3 +213,62 @@ dependencies locally without accessing CUDA; use batch setup on Berzelius.
 ```bash
 bash tests/test_metadata_tools.sh
 ```
+
+## Native SV2 Teacher Benchmark
+
+The benchmark uses the released **multi-step ReFL 5B** checkpoint, not the
+4-step DMD export. Native model code, 50-step flow DPM solver, CFG 8, flow
+shift 12, motion score 20, negative prompt and Gemma CHI encoding are preserved.
+All weights and upstream source revisions are pinned. No bridge, image anchor,
+QuickSR, pruning or training is involved.
+
+The matched comparison with LongSANA uses 944 literal prompts x 5 seeds,
+81 frames at 16 FPS, at 832x480 and 512x288. **These are lower-resolution,
+shorter-duration tests of the released 720p/8-second SV2 weights, not a
+reproduction of its native 736x1280/193-frame/24-FPS profile.** Each model keeps
+its own sampler; LongSANA uses four steps and motion score 10. Do not describe
+this as an architecture-only or equal-compute comparison.
+
+Benchmark generation/scoring environments live in `.envs/bench_*`, reusing
+the existing LongSANA environments read-only. New dependencies are installed
+only into the SV2 prefixes. The scorer preloads the same verified C++ runtime
+that fixed Detectron2 for LongSANA. VBench and the scoring/aggregation helpers
+are pinned/reused from that benchmark (helper source commit
+`4078b38924a6c602e23ec0ed7584f343b28a1bc0`); the old repository is not edited.
+
+**Do not pull a new commit into the checkout used by queued/running data jobs.**
+Those jobs intentionally verify the commit they were submitted from. Sync a
+separate benchmark checkout on Berzelius while data preparation runs:
+
+```bash
+cd /proj/cvl/users/x_fahkh2
+git clone --recurse-submodules https://github.com/leduy99/SV2-Mobile-OV.git SV2-Mobile-OV-benchmark
+cd SV2-Mobile-OV-benchmark
+bash scripts/submit_benchmark_pair.sh
+```
+
+The shell submitter queues a one-GPU validation (two prompts, both sizes),
+then the full eight-GPU job after successful validation. Every Python command,
+model download and environment setup runs inside compute allocations. Full
+evaluation verifies the validation's exact source, assets, runtime and sampler.
+Model-load errors, incomplete clips and changed outputs invalidate scores.
+Generation and individual metric scoring can resume from verified outputs.
+
+Results are saved under `output/vbench_sv2_5b_matched_5x/`:
+
+- `result.md` and `result.json`: aggregate and all 16 dimension scores.
+- `performance.json`: generation/decode timings and peak GPU allocation.
+- `vs_longsana.md`: a comparison produced only after prompt/seed/frame/FPS,
+  scorer-version and metric-weight equality checks against the existing report.
+- `run_contract.json` and per-video receipts: exact assets, code and sampler trace.
+
+Local checks without using a GPU:
+
+```bash
+CUDA_VISIBLE_DEVICES= .envs/bench_inference/bin/python -m unittest discover -s tests -p 'test_benchmark*.py' -v
+```
+
+The native CPU tests cover the actual 5B architecture on meta tensors, native
+50-step solver calls, and strict loading/forward parity on a tiny random SV2.
+They do not claim real pretrained generation; the submitted GPU validation
+checks that before the full benchmark is allowed to start.

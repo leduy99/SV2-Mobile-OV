@@ -1,3 +1,6 @@
 [submodule "third_party/Sana"]
 	path = third_party/Sana
 	url = https://github.com/NVlabs/Sana.git
+[submodule "third_party/VBench"]
+	path = third_party/VBench
+	url = https://github.com/Vchitect/VBench.git
