@@ -44,8 +44,9 @@ git submodule update --init --recursive
 bash tests/test_metadata_tools.sh
 ```
 
-The current tests exercise metadata tools only. They do not download weights,
-decode media, allocate GPUs or validate model training.
+The shell checks above exercise metadata only. The Python tests described
+below also check real media decoding and a tiny native VAE on CPU. Neither
+test suite replaces pretrained-model validation in an allocated GPU job.
 
 ## Current Data Readiness
 
@@ -105,9 +106,103 @@ not be passed to an existing training data loader.
 5. Test the unmodified teacher and pruned initialization on heldout samples,
    then enable recovery with EMA, scheduled LR and full optimizer-state resume.
 
-The GPU preparation job, checkpoint surgery, recovery trainer and full
-training-ready release are **not implemented or validated yet**. Metadata
-availability must not be reported as a completed data pipeline.
+The GPU preparation pipeline is implemented below. Checkpoint surgery and
+recovery training are not implemented yet. A cache-complete release still
+requires human review; metadata availability is not a quality claim.
+
+## GPU Preparation
+
+The selected profile is contiguous 81 frames at 16 FPS, with decoded timestamps,
+scene-cut guards and no repeated source indices. Training crops are seeded once;
+validation uses a center crop. Video crops are 832x480; image buckets are
+832x480, 480x832 and 640x640. No source archive is copied or changed.
+
+Preparation has three parallel phases:
+
+| Phase | 8 GPUs | 16 GPUs | Work |
+| --- | ---: | ---: | --- |
+| Quality | 8 workers | 16 workers | CPU decode/prefetch, scene checks, CLIP aesthetic, MUSIQ, RAFT |
+| Caption | 4 workers | 8 workers | Two GPUs per Qwen3.6 instance; image batching, single-video captioning; SigLIP |
+| Cache | 8 workers | 16 workers | Native causal LTX-2.3 encoder and Gemma hidden states |
+
+Each phase uses the whole allocation. Two bounded CPU prefetch threads per
+worker overlap media reads/decode with GPU inference. Sixteen immutable plan
+shards allow an interrupted run to resume at either GPU count. Separate shard
+databases prevent multiple nodes from writing one SQLite database; WAL is not
+used. The output lock prevents two jobs from processing the same release.
+
+The models are reused from project caches. Dedicated `.envs/data_*` virtual
+environments inherit read-only existing environments and install changes only
+in their own prefixes. The batch job performs dependency installation and GPU
+checks on compute nodes, never the Berzelius login node.
+
+Qwen sees only the selected crop/window, with explicit 16-FPS timestamps and
+13 ordered frames for videos. It emits short/long captions plus usability,
+overlay and motion judgments. Source captions are retained for audit only.
+Malformed JSON gets at most two attempts, then is quarantined rather than
+silently accepted. A high quarantine fraction blocks publication. Runtime,
+checksum and model errors fail the job rather than masquerading as bad samples.
+
+Initial thresholds are MUSIQ >=30, aesthetic >=4 and RAFT motion <=20 pixels
+per adjacent frame at analysis long-side 320. These are initial filters, not
+validated optimal thresholds. Static clips are not automatically discarded.
+RAFT values are metadata, not a calibrated native motion score. The Gemma
+prompt uses the native CHI prefix and a fixed native `motion score: 20.` suffix.
+
+LTX caches use the pinned upstream causal encoder, posterior mode, and
+`(latent - mean) * scaling_factor / std`. The first video latent is checked
+against separate image encoding. Decode previews check frame-zero geometry.
+Gemma caches contain raw hidden states with padding removed, not pre-applied
+DiT `y_norm`. A training collator must pad conditions and supply a valid mask.
+
+Compressed tensors are grouped into ZIP shards, avoiding millions of loose
+files. Every member has a SHA256 checked by `sv2_data.reader`. The default
+cache cap is 600 GiB, partitioned across workers with scratch headroom; it can
+be changed through `SV2_CACHE_BUDGET_GIB` without changing data semantics.
+The projected cache size is checked against the completed smoke before full
+processing. Filesystem free space is checked too, but project quota may be
+tighter. Cache limits do not include environment/model-download storage.
+
+### Submit on Berzelius
+
+After local checks and Git synchronization, run only this shell submitter:
+
+```bash
+bash scripts/submit_data_pair.sh
+```
+
+It queues an 8-GPU, 8-record-per-input-manifest validation job, then a 16-GPU
+full job with `afterok` dependency. Both perform the same real model stages.
+The full job will not start if validation fails. Neither job starts training.
+Data output defaults to `data/sv2_480p81f_v1`; validation output is separate.
+Expected Git commit checks catch a checkout changed while jobs were queued.
+
+At a controlled runtime limit, a continuation is submitted with the same
+output and per-sample receipts. Policy/code changes require a new output;
+changing 8/16-GPU parallelism does not. To resume manually with eight GPUs:
+
+```bash
+sbatch scripts/prepare_data_1node8gpu.sbatch
+```
+
+Inspect `data_summary.json`, `audit/caption_*` contact sheets/annotations and
+`audit/cache_*` source/reconstruction pairs. The summary is deliberately marked
+`training_ready: false` until review. The image/video train/validation splits
+are inherited; the added heldout pool is never promoted into training.
+
+### Local Validation
+
+```bash
+bash tests/test_metadata_tools.sh
+.envs/data_cache/bin/python -m unittest discover -s tests -p 'test_*.py' -v
+sbatch scripts/smoke_data_local_1gpu.sbatch
+```
+
+CPU tests include actual PyAV encode/decode and a complete resumable phase run
+with explicit GPU-model doubles. They are not evidence of real GPU model
+inference. The local GPU smoke requires a legitimately allocated >=100-GiB GPU;
+it never runs outside Slurm. `scripts/setup_data.sh --cpu-only` can install/test
+dependencies locally without accessing CUDA; use batch setup on Berzelius.
 
 ## Local Checks
 

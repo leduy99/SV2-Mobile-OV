@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+#SBATCH --job-name=sv2-data8
+#SBATCH --partition=berzelius
+#SBATCH --account=berzelius-2026-196
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=64
+#SBATCH --mem=256G
+#SBATCH --gres=gpu:8
+#SBATCH --time=3-00:00:00
+#SBATCH --output=logs/sv2-data8-%j.out
+#SBATCH --error=logs/sv2-data8-%j.out
+set -Eeuo pipefail
+module load buildenv-nvhpc/24.5-cuda12.4
+export PROJECT_ROOT="${PROJECT_ROOT:-${SLURM_SUBMIT_DIR:?}}"
+export HF_HOME="${SV2_HF_HOME:-/proj/cvl/users/x_fahkh2/caches}"
+export VBENCH_CACHE_DIR="${SV2_VBENCH_CACHE:-/proj/cvl/users/x_fahkh2/caches/vbench}"
+export SV2_SUBMIT_SCRIPT="$PROJECT_ROOT/scripts/prepare_data_1node8gpu.sbatch"
+exec bash "$PROJECT_ROOT/scripts/run_data_job.sh"
