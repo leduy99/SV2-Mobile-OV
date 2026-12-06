@@ -62,6 +62,35 @@ class NativeBenchmarkCPU(unittest.TestCase):
         self.assertEqual(calls, sorted(calls, reverse=True))
         torch.testing.assert_close(output, z, rtol=1e-4, atol=1e-4)
 
+    def test_native_paper_forty_step_solver_trace(self):
+        from sv2_bench.native import sample
+        from sv2_bench.protocol import sampler_profile
+
+        torch = self.native["torch"]
+        calls = []
+
+        class ZeroFlow(torch.nn.Module):
+            def forward(self, x, timestep, y, **kwargs):
+                calls.append(float(timestep.flatten()[0]))
+                return torch.zeros_like(x)
+
+        z = torch.randn(1, 4, 1, 2, 2)
+        condition = torch.zeros(1, 1, 4, 16)
+        with torch.inference_mode():
+            output = sample(
+                self.native,
+                ZeroFlow(),
+                z,
+                condition,
+                condition,
+                torch.ones(2, 4),
+                torch.tensor([[64, 64]]),
+                sampler_profile("paper81"),
+            )
+        self.assertEqual(len(calls), 40)
+        self.assertEqual(calls, sorted(calls, reverse=True))
+        torch.testing.assert_close(output, z, rtol=1e-4, atol=1e-4)
+
     def test_native_tiny_forward_and_strict_checkpoint_loading(self):
         from diffusion.model.nets.sana_video2 import SanaVideo2
         from sv2_bench.native import load_dit

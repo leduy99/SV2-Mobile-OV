@@ -23,6 +23,7 @@ from .protocol import (
     git_pin,
     read_json,
     receipt_matches,
+    sampler_for_contract,
     sha256,
     validate_trace,
 )
@@ -145,12 +146,13 @@ def load_dit(native, config, checkpoint):
     return model.eval().requires_grad_(False)
 
 
-def sample(native, model, z, condition, uncondition, mask, hw):
+def sample(native, model, z, condition, uncondition, mask, hw, sampler=None):
+    sampler = SAMPLER if sampler is None else sampler
     solver = native["DPMS"](
         model,
         condition=condition,
         uncondition=uncondition,
-        cfg_scale=SAMPLER["cfg"],
+        cfg_scale=sampler["cfg"],
         model_type="flow",
         guidance_type="classifier-free",
         model_kwargs=dict(data_info=dict(img_hw=hw), mask=mask),
@@ -161,11 +163,11 @@ def sample(native, model, z, condition, uncondition, mask, hw):
     )
     return solver.sample(
         z,
-        steps=SAMPLER["steps"],
-        order=SAMPLER["order"],
-        skip_type=SAMPLER["skip_type"],
-        method=SAMPLER["method"],
-        flow_shift=SAMPLER["flow_shift"],
+        steps=sampler["steps"],
+        order=sampler["order"],
+        skip_type=sampler["skip_type"],
+        method=sampler["method"],
+        flow_shift=sampler["flow_shift"],
     )
 
 
@@ -191,6 +193,7 @@ def main():
         p.error("Generation requires output, resolution and valid rank")
     output = args.output_dir.resolve()
     contract = read_json(output / "run_contract.json")
+    sampler = sampler_for_contract(contract)
     if contract["runtime"] != versions():
         raise ValueError("Inference environment changed")
     digest = fingerprint(contract)
@@ -279,7 +282,7 @@ def main():
         torch.cuda.reset_peak_memory_stats()
         torch.cuda.synchronize()
         t0 = time.perf_counter()
-        prompt = item["prompt"] + f" motion score: {SAMPLER['motion_score']}."
+        prompt = item["prompt"] + f" motion score: {sampler['motion_score']}."
         with torch.inference_mode():
             tokens = tokenizer(
                 [chi + prompt],
@@ -317,13 +320,15 @@ def main():
             torch.cuda.synchronize()
             t1 = time.perf_counter()
             try:
-                latent = sample(native, model, z, condition, uncondition, mask, hw)
+                latent = sample(
+                    native, model, z, condition, uncondition, mask, hw, sampler
+                )
             finally:
                 hook.remove()
             torch.cuda.synchronize()
             denoise_seconds = time.perf_counter() - t1
             trace = [dict(timestep=float(t.item()), shape=shape) for t, shape in trace]
-            validate_trace(trace, 81, args.resolution)
+            validate_trace(trace, 81, args.resolution, sampler)
             if not torch.isfinite(latent).all():
                 raise ValueError("Non-finite SV2 output")
             t2 = time.perf_counter()

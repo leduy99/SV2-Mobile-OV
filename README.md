@@ -278,3 +278,39 @@ files. Shared-cache additions such as `README.md` and `.gitattributes` no
 longer invalidate validation; weight/config/tokenizer changes still do.
 The failed v1 output and its original contracts remain untouched. Resubmit
 the pair for a fresh small validation before the full benchmark.
+
+## Paper81 Evaluation on the Public Checkpoint
+
+The previous matched-release run used CFG8, shift12, motion20 and 50 steps.
+It was not the paper's 81-frame sampling configuration. Keep its scores as a
+separate historical experiment, not a reproduction or proof that SV2 is weaker.
+
+The `paper81` inference profile follows Appendix D.1 of
+[SANA-Video 2.0](https://arxiv.org/html/2607.21553v1): **832x480, 81 frames,
+16 FPS, 40 flow-DPM-Solver steps, CFG6, shift6, motion30, base seed0**.
+It uses all 944 VBench prompts, five samples per prompt and all 16 dimensions.
+Gemma CHI encoding, the upstream negative prompt and LTX decoder are retained.
+There is no anchor, QuickSR, prompt-rewriting generation or model training.
+
+```bash
+mkdir -p logs
+export SV2_BENCH_COMMIT="$(git rev-parse HEAD)"
+sbatch scripts/vbench_sv2_paper81_1node8gpu.sbatch
+```
+
+One eight-GPU allocation first generates a two-prompt validation, then runs
+the full suite only if generation, decoding and sampler traces pass. Source,
+weights, tokenizer and metric assets are bound to matching smoke/full contracts.
+The job requests 12 hours, not the old 72-hour default. New outputs go to
+`output/vbench_sv2_paper81_public_5x_v1/`, with `result.md`, `performance.json`
+and `paper_reference_comparison.md`. The 832x480 operating point is the paper
+comparison; 512x288 is intentionally not mixed into this profile.
+
+**Reproduction limits:** the public 720p ReFL checkpoint is used unchanged.
+The paper states that its 81-frame checkpoint differs from the one used for
+121/193 frames; identity of the public file with that 81-frame checkpoint has
+not been established. The paper specifies seed0 but not the full per-video RNG
+mapping; this benchmark records deterministic prompt/sample offsets from seed0.
+Therefore this is a sampling-settings reproduction on the public checkpoint,
+not a guaranteed reproduction of 84.30. Do not call it a paired comparison
+with the old seed2026 LongSANA run. A changed run requires a fresh output.

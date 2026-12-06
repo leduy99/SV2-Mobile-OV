@@ -18,7 +18,6 @@ from .protocol import (
     DIMENSIONS,
     RESOLUTIONS,
     SOURCE_COMMIT,
-    SAMPLER,
     VBENCH_COMMIT,
     assets,
     atomic_json,
@@ -28,6 +27,8 @@ from .protocol import (
     jobs,
     plan,
     read_json,
+    sampler_profile,
+    validate_profile,
     validate_settings,
     verify_generation,
 )
@@ -37,6 +38,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def prepare(args):
+    profile = getattr(args, "profile", "release")
+    validate_profile(profile, args.resolutions, args.seed)
+    sampler = sampler_profile(profile)
     git_pin(args.source_repo, SOURCE_COMMIT)
     git_pin(args.vbench_repo, VBENCH_COMMIT)
     prompts, rows = load_prompt_rows(args.vbench_info, args.max_prompts)
@@ -49,6 +53,7 @@ def prepare(args):
     contract = {
         "format": "native_sv2_matched_vbench_v1",
         "model": "released SV2-5B multi-step ReFL; no pruning or DMD",
+        "inference_profile": profile,
         "source_repo": str(args.source_repo),
         "source_commit": SOURCE_COMMIT,
         "native_config": file_record(args.source_repo / CONFIG),
@@ -62,12 +67,12 @@ def prepare(args):
         "frames": args.frames,
         "fps": 16,
         "generation": {
-            **SAMPLER,
+            **sampler,
             "negative_prompt": negative_prompt(args.source_repo),
             "initial_noise_dtype": "float32",
             "dit_dtype": "bfloat16",
             "vae_dtype": "bfloat16",
-            "prompt_policy": "literal VBench prompt + native motion score 20 + CHI encoding; no generated rewrite",
+            "prompt_policy": f"literal VBench prompt + motion score {sampler['motion_score']} + native CHI encoding; no generated rewrite",
             "quicksr": False,
             "external_anchor": False,
             "tf32": False,
@@ -95,6 +100,29 @@ def prepare(args):
             else "Generation-only subset diagnostic; NOT a full VBench score."
         ),
     }
+    if profile == "paper81":
+        contract["paper_reference"] = {
+            "url": "https://arxiv.org/html/2607.21553v1#A4.SS1",
+            "section": "Appendix D.1; Table 2 / Table 8, 81-frame operating point",
+            "expected_percent": {
+                "quality_score": 85.61,
+                "semantic_score": 79.05,
+                "total_score": 84.30,
+            },
+            "checkpoint_identity": "Public 720p ReFL release; identity with the paper's 81-frame checkpoint is unverified",
+            "seed_caveat": "Base seed 0; per-video deterministic offsets recorded above. Paper does not specify the complete per-video RNG stream.",
+        }
+        contract["scope"] = (
+            "Paper81 sampling settings on the public checkpoint: 832x480, 81 frames/16 FPS, "
+            "40 flow-DPM steps, CFG6, shift6, motion30, base seed0. "
+            "Not an exact score reproduction: author 81-frame checkpoint identity and per-video RNG mapping are unverified. "
+            "No first-frame anchor or SR. "
+            + (
+                "Full 944 prompts x 5 samples, all 16 VBench dimensions."
+                if not args.max_prompts
+                else "Generation-only subset diagnostic, NOT a VBench score."
+            )
+        )
     bind_contract(args.output_dir, contract)
     atomic_json(args.output_dir / "vbench_info.json", rows)
     atomic_json(
@@ -253,6 +281,32 @@ def summarize(args):
         from .comparison import compare
 
         compare(args.output_dir, args.longsana_result)
+    if contract.get("inference_profile") == "paper81":
+        reference = contract["paper_reference"]["expected_percent"]
+        measured = summaries["832x480"]
+        lines = [
+            "# Public SV2 Checkpoint Under Paper81 Settings",
+            "",
+            contract["scope"],
+            "",
+            "| Score (%) | Paper 81-frame | This run | Change (pp) |",
+            "| --- | ---: | ---: | ---: |",
+        ]
+        for metric in ("quality_score", "semantic_score", "total_score"):
+            score = 100 * measured[metric]
+            lines.append(
+                f"| {metric} | {reference[metric]:.2f} | {score:.2f} | {score - reference[metric]:+.2f} |"
+            )
+        lines += [
+            "",
+            "Paper source: " + contract["paper_reference"]["url"],
+            "",
+            contract["paper_reference"]["checkpoint_identity"],
+            contract["paper_reference"]["seed_caveat"],
+        ]
+        (args.output_dir / "paper_reference_comparison.md").write_text(
+            "\n".join(lines) + "\n", encoding="utf-8"
+        )
     print("Completed: " + str(args.output_dir / "result.md"), flush=True)
 
 
@@ -275,6 +329,7 @@ def parse_args(argv=None):
     parser.add_argument("--hub-cache", type=str)
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--reference-smoke", type=Path)
+    parser.add_argument("--profile", choices=("release", "paper81"), default="release")
     parser.add_argument("--longsana-result", type=Path)
     parser.add_argument(
         "--resolutions", choices=RESOLUTIONS, nargs="+", default=list(RESOLUTIONS)
@@ -290,6 +345,11 @@ def parse_args(argv=None):
         validate_settings(
             args.frames, args.resolutions, args.samples_per_prompt, args.max_prompts
         )
+        validate_profile(args.profile, args.resolutions, args.seed)
+        if args.profile == "paper81" and args.longsana_result:
+            raise ValueError(
+                "Paper81 seed0 is not paired with the old seed2026 LongSANA run; compare paper reports separately"
+            )
         if (
             not 1 <= args.workers <= 8
             or not 0 <= args.rank < args.workers

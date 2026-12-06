@@ -58,6 +58,40 @@ SAMPLER = dict(
     method="multistep",
     motion_score=20,
 )
+PAPER81_SAMPLER = {
+    **SAMPLER,
+    "cfg": 6.0,
+    "flow_shift": 6.0,
+    "steps": 40,
+    "motion_score": 30,
+}
+
+
+def sampler_profile(name):
+    if name not in ("release", "paper81"):
+        raise ValueError(f"Unknown inference profile: {name}")
+    return dict(SAMPLER if name == "release" else PAPER81_SAMPLER)
+
+
+def sampler_for_contract(contract):
+    name = contract.get("inference_profile", "release")
+    expected = sampler_profile(name)
+    generation = contract.get("generation")
+    if generation is None and name == "release":
+        return expected
+    if generation is None or any(
+        generation.get(key) != value for key, value in expected.items()
+    ):
+        raise ValueError(
+            "Generation settings differ from the declared inference profile"
+        )
+    return expected
+
+
+def validate_profile(name, resolutions, seed):
+    sampler_profile(name)
+    if name == "paper81" and (list(resolutions) != ["832x480"] or seed != 0):
+        raise ValueError("Paper81 requires only 832x480 and base seed 0")
 
 
 def git_pin(repo, expected):
@@ -190,9 +224,10 @@ def jobs(resolutions, workers):
     return groups
 
 
-def validate_trace(trace, frames, resolution):
+def validate_trace(trace, frames, resolution, sampler=None):
     w, h = RESOLUTIONS[resolution]
-    if len(trace) != SAMPLER["steps"]:
+    sampler = SAMPLER if sampler is None else sampler
+    if len(trace) != sampler["steps"]:
         raise ValueError(f"Unexpected native DPM evaluation count: {len(trace)}")
     previous = float("inf")
     for row in trace:
@@ -245,6 +280,7 @@ def check_video(path, width, height, frames, fps=16):
 def verify_generation(output, contract):
     output = Path(output)
     digest = fingerprint(contract)
+    sampler = sampler_for_contract(contract)
     items = read_json(output / "sample_plan.json")
     if items != plan(
         contract["prompts"], contract["samples_per_prompt"], contract["seed"]
@@ -267,7 +303,9 @@ def verify_generation(output, contract):
             ):
                 raise ValueError(f"Missing/stale receipt: {receipt}")
             value = read_json(receipt)
-            validate_trace(value["forward_trace"], contract["frames"], resolution)
+            validate_trace(
+                value["forward_trace"], contract["frames"], resolution, sampler
+            )
             if value["model_parameters"] != PARAMETERS:
                 raise ValueError("Wrong native teacher parameter count")
             hashes.append(dict(sample=item["key"], sha256=value["video_sha256"]))
